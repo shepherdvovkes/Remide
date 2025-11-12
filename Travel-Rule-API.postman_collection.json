@@ -1,0 +1,396 @@
+{
+  "info": {
+    "name": "Travel Rule API",
+    "description": "Collection for testing Travel Rule API endpoints with IVMS-101 compliant data exchange",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000",
+      "type": "string"
+    },
+    {
+      "key": "transactionReferenceId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "encryptedData",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Initiate Travel Rule Exchange",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "// Store transaction reference ID for later use",
+              "if (pm.response.code === 201) {",
+              "    const response = pm.response.json();",
+              "    pm.collectionVariables.set('transactionReferenceId', response.transactionReferenceId);",
+              "    pm.collectionVariables.set('encryptedData', response.encryptedData);",
+              "    console.log('Transaction Reference ID:', response.transactionReferenceId);",
+              "}",
+              "",
+              "// Tests",
+              "pm.test('Status code is 201', function () {",
+              "    pm.response.to.have.status(201);",
+              "});",
+              "",
+              "pm.test('Response has required fields', function () {",
+              "    const response = pm.response.json();",
+              "    pm.expect(response).to.have.property('transactionReferenceId');",
+              "    pm.expect(response).to.have.property('status');",
+              "    pm.expect(response).to.have.property('encryptedData');",
+              "    pm.expect(response).to.have.property('validations');",
+              "});",
+              "",
+              "pm.test('Validation passed', function () {",
+              "    const response = pm.response.json();",
+              "    pm.expect(response.validations.failed).to.equal(0);",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"originator\": {\n    \"name\": \"John Doe\",\n    \"address\": {\n      \"addressLine\": [\"123 Main St\", \"Apt 4B\"],\n      \"city\": \"New York\",\n      \"country\": \"US\",\n      \"postalCode\": \"10001\"\n    },\n    \"country\": \"US\",\n    \"accountNumber\": \"ACC123456\",\n    \"nationalIdentification\": \"SSN123456789\",\n    \"customerIdentification\": \"CUST001\"\n  },\n  \"beneficiary\": {\n    \"name\": \"Jane Smith\",\n    \"address\": {\n      \"addressLine\": [\"456 Oak Ave\"],\n      \"city\": \"London\",\n      \"country\": \"GB\",\n      \"postalCode\": \"SW1A 1AA\"\n    },\n    \"country\": \"GB\",\n    \"accountNumber\": \"ACC789012\",\n    \"nationalIdentification\": \"NI123456\"\n  },\n  \"transaction\": {\n    \"amount\": 500,\n    \"currency\": \"USD\",\n    \"timestamp\": \"{{$isoTimestamp}}\",\n    \"purpose\": \"Payment for services\",\n    \"transactionType\": \"transfer\"\n  },\n  \"originatorVasp\": \"VASP-US-001\",\n  \"beneficiaryVasp\": \"VASP-GB-001\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/travel-rule/initiate",
+          "host": ["{{baseUrl}}"],
+          "path": ["travel-rule", "initiate"]
+        },
+        "description": "Initiates a new Travel Rule exchange with valid data below reporting threshold"
+      }
+    },
+    {
+      "name": "Initiate - High Amount (Warning)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status code is 201', function () {",
+              "    pm.response.to.have.status(201);",
+              "});",
+              "",
+              "pm.test('Contains warnings for high amount', function () {",
+              "    const response = pm.response.json();",
+              "    pm.expect(response.validations.warnings).to.be.greaterThan(0);",
+              "    pm.expect(response).to.have.property('warnings');",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"originator\": {\n    \"name\": \"John Doe\",\n    \"address\": {\n      \"addressLine\": [\"123 Main St\"],\n      \"city\": \"New York\",\n      \"country\": \"US\"\n    },\n    \"country\": \"US\",\n    \"accountNumber\": \"ACC123456\",\n    \"nationalIdentification\": \"SSN123456789\"\n  },\n  \"beneficiary\": {\n    \"name\": \"Jane Smith\",\n    \"address\": {\n      \"addressLine\": [\"456 Oak Ave\"],\n      \"city\": \"London\",\n      \"country\": \"GB\"\n    },\n    \"country\": \"GB\",\n    \"accountNumber\": \"ACC789012\"\n  },\n  \"transaction\": {\n    \"amount\": 15000,\n    \"currency\": \"USD\",\n    \"timestamp\": \"{{$isoTimestamp}}\"\n  },\n  \"originatorVasp\": \"VASP-US-001\",\n  \"beneficiaryVasp\": \"VASP-GB-001\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/travel-rule/initiate",
+          "host": ["{{baseUrl}}"],
+          "path": ["travel-rule", "initiate"]
+        },
+        "description": "Tests high-risk amount threshold (should return warnings)"
+      }
+    },
+    {
+      "name": "Initiate - Sanctioned Country (Rejected)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status code is 422', function () {",
+              "    pm.response.to.have.status(422);",
+              "});",
+              "",
+              "pm.test('Response contains policy violations', function () {",
+              "    const response = pm.response.json();",
+              "    pm.expect(response.error).to.equal('Policy Violation');",
+              "    pm.expect(response.violations).to.be.an('array');",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"originator\": {\n    \"name\": \"Test User\",\n    \"address\": {\n      \"addressLine\": [\"123 Test St\"],\n      \"city\": \"Pyongyang\",\n      \"country\": \"KP\"\n    },\n    \"country\": \"KP\",\n    \"accountNumber\": \"ACC999\"\n  },\n  \"beneficiary\": {\n    \"name\": \"Jane Smith\",\n    \"address\": {\n      \"addressLine\": [\"456 Oak Ave\"],\n      \"city\": \"London\",\n      \"country\": \"GB\"\n    },\n    \"country\": \"GB\",\n    \"accountNumber\": \"ACC789012\"\n  },\n  \"transaction\": {\n    \"amount\": 500,\n    \"currency\": \"USD\",\n    \"timestamp\": \"{{$isoTimestamp}}\"\n  },\n  \"originatorVasp\": \"VASP-KP-001\",\n  \"beneficiaryVasp\": \"VASP-GB-001\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/travel-rule/initiate",
+          "host": ["{{baseUrl}}"],
+          "path": ["travel-rule", "initiate"]
+        },
+        "description": "Tests sanctioned country validation (should be rejected)"
+      }
+    },
+    {
+      "name": "Initiate - Invalid Data",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status code is 400', function () {",
+              "    pm.response.to.have.status(400);",
+              "});",
+              "",
+              "pm.test('Response contains validation error', function () {",
+              "    const response = pm.response.json();",
+              "    pm.expect(response.error).to.exist;",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"originator\": {\n    \"name\": \"\",\n    \"address\": {\n      \"addressLine\": [\"123 Main St\"],\n      \"city\": \"New York\",\n      \"country\": \"US\"\n    },\n    \"country\": \"US\",\n    \"accountNumber\": \"ACC123456\"\n  },\n  \"beneficiary\": {\n    \"name\": \"Jane Smith\",\n    \"address\": {\n      \"addressLine\": [\"456 Oak Ave\"],\n      \"city\": \"London\",\n      \"country\": \"GB\"\n    },\n    \"country\": \"GB\",\n    \"accountNumber\": \"ACC789012\"\n  },\n  \"transaction\": {\n    \"amount\": -100,\n    \"currency\": \"US\",\n    \"timestamp\": \"{{$isoTimestamp}}\"\n  },\n  \"originatorVasp\": \"VASP-US-001\",\n  \"beneficiaryVasp\": \"VASP-GB-001\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/travel-rule/initiate",
+          "host": ["{{baseUrl}}"],
+          "path": ["travel-rule", "initiate"]
+        },
+        "description": "Tests validation with invalid data (empty name, negative amount, invalid currency)"
+      }
+    },
+    {
+      "name": "Respond to Travel Rule Exchange - Accept",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status code is 200', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test('Response status is accepted', function () {",
+              "    const response = pm.response.json();",
+              "    pm.expect(response.responseStatus).to.equal('accepted');",
+              "    pm.expect(response.status).to.equal('completed');",
+              "});",
+              "",
+              "pm.test('Response contains decrypted data', function () {",
+              "    const response = pm.response.json();",
+              "    pm.expect(response).to.have.property('decryptedResponseData');",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"transactionReferenceId\": \"{{transactionReferenceId}}\",\n  \"responseStatus\": \"accepted\",\n  \"encryptedData\": \"{{encryptedData}}\",\n  \"reason\": \"Transaction approved after compliance review\",\n  \"respondingVasp\": \"VASP-GB-001\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/travel-rule/respond",
+          "host": ["{{baseUrl}}"],
+          "path": ["travel-rule", "respond"]
+        },
+        "description": "Responds to a transaction with 'accepted' status. Run 'Initiate Travel Rule Exchange' first to populate variables."
+      }
+    },
+    {
+      "name": "Respond - Reject",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status code is 200', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test('Response status is rejected', function () {",
+              "    const response = pm.response.json();",
+              "    pm.expect(response.responseStatus).to.equal('rejected');",
+              "    pm.expect(response.status).to.equal('rejected');",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"transactionReferenceId\": \"{{transactionReferenceId}}\",\n  \"responseStatus\": \"rejected\",\n  \"encryptedData\": \"{{encryptedData}}\",\n  \"reason\": \"Failed internal compliance checks\",\n  \"respondingVasp\": \"VASP-GB-001\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/travel-rule/respond",
+          "host": ["{{baseUrl}}"],
+          "path": ["travel-rule", "respond"]
+        },
+        "description": "Responds to a transaction with 'rejected' status"
+      }
+    },
+    {
+      "name": "Respond - Non-existent Transaction",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status code is 404', function () {",
+              "    pm.response.to.have.status(404);",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"transactionReferenceId\": \"non-existent-id-12345\",\n  \"responseStatus\": \"accepted\",\n  \"encryptedData\": \"test-data\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/travel-rule/respond",
+          "host": ["{{baseUrl}}"],
+          "path": ["travel-rule", "respond"]
+        },
+        "description": "Tests response to non-existent transaction (should return 404)"
+      }
+    },
+    {
+      "name": "Get Transaction Details",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status code is 200', function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test('Response contains transaction details', function () {",
+              "    const response = pm.response.json();",
+              "    pm.expect(response).to.have.property('referenceId');",
+              "    pm.expect(response).to.have.property('originatorVasp');",
+              "    pm.expect(response).to.have.property('beneficiaryVasp');",
+              "    pm.expect(response).to.have.property('amount');",
+              "    pm.expect(response).to.have.property('currency');",
+              "    pm.expect(response).to.have.property('status');",
+              "    pm.expect(response).to.have.property('validations');",
+              "});",
+              "",
+              "pm.test('Validations is an array', function () {",
+              "    const response = pm.response.json();",
+              "    pm.expect(response.validations).to.be.an('array');",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/travel-rule/transaction/{{transactionReferenceId}}",
+          "host": ["{{baseUrl}}"],
+          "path": ["travel-rule", "transaction", "{{transactionReferenceId}}"]
+        },
+        "description": "Retrieves transaction details by reference ID. Run 'Initiate Travel Rule Exchange' first to populate the reference ID."
+      }
+    },
+    {
+      "name": "Get Transaction - Not Found",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Status code is 404', function () {",
+              "    pm.response.to.have.status(404);",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/travel-rule/transaction/non-existent-reference-id",
+          "host": ["{{baseUrl}}"],
+          "path": ["travel-rule", "transaction", "non-existent-reference-id"]
+        },
+        "description": "Tests retrieval of non-existent transaction (should return 404)"
+      }
+    }
+  ]
+}
+
