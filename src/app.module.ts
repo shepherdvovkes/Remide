@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { TravelRuleModule } from './modules/travel-rule.module';
+import { KafkaModule } from './modules/kafka.module';
 import { DatabaseConfig } from './config/database.config';
 
 @Module({
@@ -13,6 +14,7 @@ import { DatabaseConfig } from './config/database.config';
     TypeOrmModule.forRootAsync({
       useClass: DatabaseConfig,
     }),
+    KafkaModule,
     TravelRuleModule,
   ],
 })

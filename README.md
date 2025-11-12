@@ -9,9 +9,11 @@ This API provides secure, encrypted data exchange capabilities for Virtual Asset
 - **IVMS-101 Compliant Data Structure** - Simplified originator and beneficiary information
 - **AES-256 Encryption** - All sensitive data is encrypted at rest
 - **Policy Validation** - Automated checks for amount limits, sanctions, and data completeness
+- **Apache Kafka Integration** - Real-time event streaming for comprehensive audit trails
 - **PostgreSQL Database** - Reliable storage for transaction metadata and audit trails
 - **Comprehensive Logging** - Winston-based logging for all operations
 - **Full Test Coverage** - Unit and integration tests included
+- **Traceability** - Complete audit trail for compliance and debugging
 
 ## Architecture
 
@@ -35,13 +37,37 @@ This API provides secure, encrypted data exchange capabilities for Virtual Asset
 │  - Manages transactions             │
 └──────┬──────────────────────────────┘
        │
-       ├──────────────┬──────────────┐
-       ↓              ↓              ↓
-┌──────────┐  ┌────────────┐  ┌──────────┐
-│Encryption│  │  Policy    │  │PostgreSQL│
-│ Service  │  │Validation  │  │ Database │
-│          │  │  Service   │  │          │
-└──────────┘  └────────────┘  └──────────┘
+       ├──────────────┬──────────────┬──────────────┐
+       ↓              ↓              ↓              ↓
+┌──────────┐  ┌────────────┐  ┌──────────┐  ┌──────────┐
+│Encryption│  │  Policy    │  │Audit     │  │PostgreSQL│
+│ Service  │  │Validation  │  │Service   │  │ Database │
+│          │  │  Service   │  │          │  │          │
+└──────────┘  └────────────┘  └─────┬────┘  └──────────┘
+                                     │
+                                     ↓
+                              ┌──────────────┐
+                              │    Kafka     │
+                              │   Producer   │
+                              └──────┬───────┘
+                                     │
+                                     ↓
+                              ┌──────────────┐
+                              │  Kafka Topic │
+                              │ audit-trail  │
+                              └──────┬───────┘
+                                     │
+                                     ↓
+                              ┌──────────────┐
+                              │    Kafka     │
+                              │   Consumer   │
+                              └──────┬───────┘
+                                     │
+                                     ↓
+                              ┌──────────────┐
+                              │ Audit Trail  │
+                              │    Table     │
+                              └──────────────┘
 ```
 
 ## Prerequisites
@@ -87,6 +113,11 @@ DB_DATABASE=travelrule_db
 PORT=3000
 NODE_ENV=development
 
+# Kafka Configuration
+KAFKA_BROKERS=localhost:9092
+KAFKA_CLIENT_ID=travel-rule-service
+KAFKA_GROUP_ID=travel-rule-consumer-group
+
 # Encryption Configuration (CHANGE THESE IN PRODUCTION!)
 ENCRYPTION_KEY=your-32-character-encryption-key-here-change-this
 ENCRYPTION_IV=your-16-char-iv
@@ -102,11 +133,16 @@ node -e "console.log(require('crypto').randomBytes(16).toString('hex'))"
 node -e "console.log(require('crypto').randomBytes(8).toString('hex'))"
 ```
 
-### 4. Start PostgreSQL with Docker Compose
+### 4. Start Infrastructure with Docker Compose
 
 ```bash
 docker-compose up -d
 ```
+
+This starts:
+- **PostgreSQL** (port 5432) - Main database
+- **Zookeeper** (port 2181) - Kafka coordination service
+- **Kafka** (port 9092) - Event streaming platform
 
 ### 5. Run the application
 
@@ -259,6 +295,68 @@ Responds to an existing Travel Rule exchange request.
 
 Retrieves transaction details and validation history.
 
+### 4. Get Audit Trail for Transaction
+
+**GET** `/audit/transaction/:referenceId`
+
+Retrieves complete audit trail for a transaction.
+
+**Response (200 OK):**
+
+```json
+{
+  "referenceId": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+  "events": [
+    {
+      "id": "uuid",
+      "eventType": "transaction_initiated",
+      "severity": "info",
+      "description": "Transaction initiated: 1500 USD",
+      "originatorVasp": "VASP-US-001",
+      "beneficiaryVasp": "VASP-GB-001",
+      "createdAt": "2024-01-15T10:30:00Z",
+      "metadata": {
+        "amount": 1500,
+        "currency": "USD"
+      }
+    },
+    {
+      "id": "uuid",
+      "eventType": "transaction_validated",
+      "severity": "info",
+      "description": "Transaction validated: 3 passed, 1 warnings",
+      "createdAt": "2024-01-15T10:30:01Z"
+    },
+    {
+      "id": "uuid",
+      "eventType": "encryption_performed",
+      "severity": "info",
+      "description": "Data encrypted using key: key-2024-01-15",
+      "createdAt": "2024-01-15T10:30:01Z"
+    }
+  ],
+  "totalEvents": 8
+}
+```
+
+### 5. Get Recent Audit Events
+
+**GET** `/audit/recent?limit=50`
+
+Retrieves recent audit events across all transactions.
+
+### 6. Get Audit Events by Type
+
+**GET** `/audit/events?type=transaction_initiated&limit=100`
+
+Retrieves audit events filtered by type.
+
+### 7. Get Available Event Types
+
+**GET** `/audit/event-types`
+
+Retrieves list of all available audit event types.
+
 **Response (200 OK):**
 
 ```json
@@ -362,6 +460,43 @@ Sanctioned countries (transactions rejected):
 
 **Validation Results:** `passed`, `failed`, `warning`
 
+### Audit Trail Table
+
+| Column | Type | Description |
+|--------|------|-------------|
+| id | UUID | Primary key |
+| transaction_id | UUID | Foreign key to transactions |
+| reference_id | VARCHAR | Transaction reference ID |
+| event_type | ENUM | Type of audit event |
+| severity | ENUM | Event severity |
+| description | TEXT | Event description |
+| actor | VARCHAR | User/system performing action |
+| originator_vasp | VARCHAR | Originating VASP |
+| beneficiary_vasp | VARCHAR | Beneficiary VASP |
+| metadata | JSONB | Additional event data |
+| ip_address | VARCHAR | Source IP address |
+| user_agent | VARCHAR | User agent string |
+| kafka_offset | BIGINT | Kafka offset |
+| kafka_partition | INT | Kafka partition |
+| kafka_topic | VARCHAR | Kafka topic |
+| created_at | TIMESTAMP | Event timestamp |
+
+**Event Types:** 
+- `transaction_initiated`
+- `transaction_validated`
+- `transaction_encrypted`
+- `transaction_responded`
+- `transaction_completed`
+- `transaction_rejected`
+- `transaction_failed`
+- `policy_validation`
+- `encryption_performed`
+- `decryption_performed`
+- `data_accessed`
+- `error_occurred`
+
+**Severity Levels:** `info`, `warning`, `error`, `critical`
+
 ## Security Considerations
 
 ### 1. Encryption
@@ -382,11 +517,14 @@ Sanctioned countries (transactions rejected):
 - Sanitized error messages (no sensitive data in responses)
 - Stack traces only in development mode
 
-### 4. Logging
+### 4. Logging & Audit Trail
 
 - All requests/responses logged
-- Audit trail for policy validations
+- Complete audit trail for all transactions
+- Real-time event streaming via Kafka
+- Persistent storage in PostgreSQL
 - Error logging with context
+- Comprehensive traceability for compliance
 
 ## Testing
 
@@ -423,16 +561,19 @@ The project includes comprehensive tests:
 ```
 src/
 ├── config/              # Configuration files
-│   └── database.config.ts
+│   ├── database.config.ts
+│   └── kafka.config.ts
 ├── controllers/         # API controllers
-│   └── travel-rule.controller.ts
+│   ├── travel-rule.controller.ts
+│   └── audit.controller.ts
 ├── dto/                 # Data Transfer Objects
 │   ├── initiate.dto.ts
 │   └── respond.dto.ts
 ├── entities/            # TypeORM entities
 │   ├── transaction.entity.ts
 │   ├── travel-rule-data.entity.ts
-│   └── policy-validation.entity.ts
+│   ├── policy-validation.entity.ts
+│   └── audit-trail.entity.ts
 ├── exceptions/          # Custom exceptions
 │   ├── encryption.exception.ts
 │   ├── policy-violation.exception.ts
@@ -442,11 +583,15 @@ src/
 ├── interfaces/          # TypeScript interfaces
 │   └── ivms-101.interface.ts
 ├── modules/             # NestJS modules
-│   └── travel-rule.module.ts
+│   ├── travel-rule.module.ts
+│   └── kafka.module.ts
 ├── services/            # Business logic
 │   ├── encryption.service.ts
 │   ├── policy-validation.service.ts
-│   └── travel-rule.service.ts
+│   ├── travel-rule.service.ts
+│   ├── audit.service.ts
+│   ├── kafka-producer.service.ts
+│   └── kafka-consumer.service.ts
 ├── app.module.ts        # Root module
 └── main.ts              # Application entry point
 ```
@@ -542,6 +687,30 @@ curl -X POST http://localhost:3000/travel-rule/initiate \
 
 ```bash
 curl http://localhost:3000/travel-rule/transaction/YOUR-REFERENCE-ID
+```
+
+## Kafka Traceability
+
+The system includes comprehensive Kafka-based traceability for all transactions. See `KAFKA_SETUP.md` for detailed configuration and usage.
+
+### Key Features:
+- Real-time event streaming
+- Complete audit trail
+- Distributed architecture support
+- Persistent event storage
+- Compliance-ready tracking
+
+### Monitoring Kafka:
+
+```bash
+# List topics
+docker exec -it travel-rule-kafka kafka-topics --list --bootstrap-server localhost:9092
+
+# View audit trail messages
+docker exec -it travel-rule-kafka kafka-console-consumer \
+  --bootstrap-server localhost:9092 \
+  --topic travel-rule.audit-trail \
+  --from-beginning
 ```
 
 ## Postman Collection
