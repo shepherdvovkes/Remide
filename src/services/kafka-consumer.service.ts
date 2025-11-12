@@ -33,13 +33,26 @@ export class KafkaConsumerService implements OnModuleInit, OnModuleDestroy {
   }
 
   async onModuleInit() {
-    await this.connect();
-    await this.subscribe();
-    await this.startConsuming();
+    try {
+      await this.connect();
+      await this.subscribe();
+      await this.startConsuming();
+    } catch (error) {
+      this.logger.error(
+        'Failed to initialize Kafka consumer. Application will continue but audit events will not be stored.',
+        error.stack,
+      );
+      // Don't throw - allow app to start even if Kafka is unavailable
+    }
   }
 
   async onModuleDestroy() {
-    await this.disconnect();
+    try {
+      await this.disconnect();
+    } catch (error) {
+      this.logger.error('Error during Kafka consumer shutdown', error.stack);
+      // Don't throw during shutdown
+    }
   }
 
   private async connect() {

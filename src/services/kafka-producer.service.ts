@@ -40,11 +40,24 @@ export class KafkaProducerService implements OnModuleInit, OnModuleDestroy {
   }
 
   async onModuleInit() {
-    await this.connect();
+    try {
+      await this.connect();
+    } catch (error) {
+      this.logger.error(
+        'Failed to initialize Kafka producer. Application will continue but audit events may not be sent.',
+        error.stack,
+      );
+      // Don't throw - allow app to start even if Kafka is unavailable
+    }
   }
 
   async onModuleDestroy() {
-    await this.disconnect();
+    try {
+      await this.disconnect();
+    } catch (error) {
+      this.logger.error('Error during Kafka producer shutdown', error.stack);
+      // Don't throw during shutdown
+    }
   }
 
   private async connect() {
@@ -77,7 +90,12 @@ export class KafkaProducerService implements OnModuleInit, OnModuleDestroy {
   async sendAuditEvent(event: AuditEvent): Promise<RecordMetadata[]> {
     if (!this.isConnected) {
       this.logger.warn('Kafka producer not connected, attempting to reconnect...');
-      await this.connect();
+      try {
+        await this.connect();
+      } catch (error) {
+        this.logger.error('Failed to reconnect Kafka producer', error.stack);
+        throw error;
+      }
     }
 
     const topic = this.kafkaConfig.topics.auditTrail;
@@ -123,7 +141,12 @@ export class KafkaProducerService implements OnModuleInit, OnModuleDestroy {
   ): Promise<RecordMetadata[]> {
     if (!this.isConnected) {
       this.logger.warn('Kafka producer not connected, attempting to reconnect...');
-      await this.connect();
+      try {
+        await this.connect();
+      } catch (error) {
+        this.logger.error('Failed to reconnect Kafka producer', error.stack);
+        throw error;
+      }
     }
 
     const topic = this.kafkaConfig.topics.transactions;
@@ -172,7 +195,12 @@ export class KafkaProducerService implements OnModuleInit, OnModuleDestroy {
   ): Promise<RecordMetadata[]> {
     if (!this.isConnected) {
       this.logger.warn('Kafka producer not connected, attempting to reconnect...');
-      await this.connect();
+      try {
+        await this.connect();
+      } catch (error) {
+        this.logger.error('Failed to reconnect Kafka producer', error.stack);
+        throw error;
+      }
     }
 
     const topic = this.kafkaConfig.topics.policyValidations;
@@ -217,7 +245,12 @@ export class KafkaProducerService implements OnModuleInit, OnModuleDestroy {
   async sendBatch(records: ProducerRecord[]): Promise<RecordMetadata[][]> {
     if (!this.isConnected) {
       this.logger.warn('Kafka producer not connected, attempting to reconnect...');
-      await this.connect();
+      try {
+        await this.connect();
+      } catch (error) {
+        this.logger.error('Failed to reconnect Kafka producer', error.stack);
+        throw error;
+      }
     }
 
     try {

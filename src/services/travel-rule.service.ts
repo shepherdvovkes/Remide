@@ -38,14 +38,19 @@ export class TravelRuleService {
 
     const referenceId = uuidv4();
 
-    // Audit: Transaction initiated
-    await this.auditService.logTransactionInitiated(
-      referenceId,
-      initiateDto.originatorVasp,
-      initiateDto.beneficiaryVasp,
-      initiateDto.transaction.amount,
-      initiateDto.transaction.currency,
-    );
+    try {
+      // Audit: Transaction initiated
+      await this.auditService.logTransactionInitiated(
+        referenceId,
+        initiateDto.originatorVasp,
+        initiateDto.beneficiaryVasp,
+        initiateDto.transaction.amount,
+        initiateDto.transaction.currency,
+      );
+    } catch (error) {
+      // Log but don't fail transaction if audit fails
+      this.logger.warn('Failed to log transaction initiation audit', error.stack);
+    }
 
     // Build IVMS data structure
     const ivmsData: IVMSData = {
@@ -110,23 +115,28 @@ export class TravelRuleService {
     this.logger.debug(`Transaction created with ID: ${transaction.id}`);
 
     // Audit: Transaction validated
-    const warnings = this.policyValidationService.getWarnings(validationResults);
-    await this.auditService.logTransactionValidated(
-      transaction.id,
-      referenceId,
-      validationResults.filter((r) => r.result === 'passed').length,
-      warnings.length,
-    );
-
-    // Log individual policy validations
-    for (const validation of validationResults) {
-      await this.auditService.logPolicyValidation(
+    try {
+      const warnings = this.policyValidationService.getWarnings(validationResults);
+      await this.auditService.logTransactionValidated(
         transaction.id,
         referenceId,
-        validation.validationType,
-        validation.result,
-        validation.reason,
+        validationResults.filter((r) => r.result === 'passed').length,
+        warnings.length,
       );
+
+      // Log individual policy validations
+      for (const validation of validationResults) {
+        await this.auditService.logPolicyValidation(
+          transaction.id,
+          referenceId,
+          validation.validationType,
+          validation.result,
+          validation.reason,
+        );
+      }
+    } catch (error) {
+      // Log but don't fail transaction if audit fails
+      this.logger.warn('Failed to log validation audit events', error.stack);
     }
 
     // Encrypt IVMS data
@@ -134,11 +144,16 @@ export class TravelRuleService {
     const { encryptedData, keyId, metadata } = this.encryptionService.encrypt(ivmsData);
 
     // Audit: Encryption performed
-    await this.auditService.logEncryptionPerformed(
-      transaction.id,
-      referenceId,
-      keyId,
-    );
+    try {
+      await this.auditService.logEncryptionPerformed(
+        transaction.id,
+        referenceId,
+        keyId,
+      );
+    } catch (error) {
+      // Log but don't fail transaction if audit fails
+      this.logger.warn('Failed to log encryption audit', error.stack);
+    }
 
     // Store encrypted data
     const travelRuleData = this.travelRuleDataRepository.create({
@@ -257,12 +272,17 @@ export class TravelRuleService {
     }
 
     // Audit: Transaction responded
-    await this.auditService.logTransactionResponded(
-      transaction.id,
-      respondDto.transactionReferenceId,
-      respondDto.responseStatus,
-      respondDto.respondingVasp,
-    );
+    try {
+      await this.auditService.logTransactionResponded(
+        transaction.id,
+        respondDto.transactionReferenceId,
+        respondDto.responseStatus,
+        respondDto.respondingVasp,
+      );
+    } catch (error) {
+      // Log but don't fail transaction if audit fails
+      this.logger.warn('Failed to log transaction response audit', error.stack);
+    }
 
     // Update transaction status based on response
     switch (respondDto.responseStatus) {
@@ -271,22 +291,30 @@ export class TravelRuleService {
         this.logger.log('Transaction accepted and completed');
         
         // Audit: Transaction completed
-        await this.auditService.logTransactionCompleted(
-          transaction.id,
-          respondDto.transactionReferenceId,
-          TransactionStatus.COMPLETED,
-        );
+        try {
+          await this.auditService.logTransactionCompleted(
+            transaction.id,
+            respondDto.transactionReferenceId,
+            TransactionStatus.COMPLETED,
+          );
+        } catch (error) {
+          this.logger.warn('Failed to log transaction completion audit', error.stack);
+        }
         break;
       case ResponseStatus.REJECTED:
         transaction.status = TransactionStatus.REJECTED;
         this.logger.log('Transaction rejected');
         
         // Audit: Transaction rejected
-        await this.auditService.logTransactionRejected(
-          transaction.id,
-          respondDto.transactionReferenceId,
-          respondDto.reason || 'No reason provided',
-        );
+        try {
+          await this.auditService.logTransactionRejected(
+            transaction.id,
+            respondDto.transactionReferenceId,
+            respondDto.reason || 'No reason provided',
+          );
+        } catch (error) {
+          this.logger.warn('Failed to log transaction rejection audit', error.stack);
+        }
         break;
       case ResponseStatus.PENDING:
         transaction.status = TransactionStatus.PENDING_VALIDATION;
@@ -338,13 +366,18 @@ export class TravelRuleService {
     }
 
     // Audit: Data accessed
-    await this.auditService.logDataAccessed(
-      referenceId,
-      'system',
-      null,
-      null,
-      { action: 'getTransaction' },
-    );
+    try {
+      await this.auditService.logDataAccessed(
+        referenceId,
+        'system',
+        null,
+        null,
+        { action: 'getTransaction' },
+      );
+    } catch (error) {
+      // Log but don't fail query if audit fails
+      this.logger.warn('Failed to log data access audit', error.stack);
+    }
 
     return {
       referenceId: transaction.referenceId,

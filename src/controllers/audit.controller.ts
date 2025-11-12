@@ -25,13 +25,21 @@ export class AuditController {
   async getAuditTrailByReferenceId(@Param('referenceId') referenceId: string) {
     this.logger.log(`Fetching audit trail for transaction: ${referenceId}`);
 
-    const auditTrail = await this.kafkaConsumerService.getAuditTrail(referenceId);
+    try {
+      const auditTrail = await this.kafkaConsumerService.getAuditTrail(referenceId);
 
-    return {
-      referenceId,
-      events: auditTrail,
-      totalEvents: auditTrail.length,
-    };
+      return {
+        referenceId,
+        events: auditTrail,
+        totalEvents: auditTrail.length,
+      };
+    } catch (error) {
+      this.logger.error(
+        `Failed to fetch audit trail for transaction: ${referenceId}`,
+        error.stack,
+      );
+      throw error;
+    }
   }
 
   /**
@@ -46,30 +54,38 @@ export class AuditController {
   ) {
     this.logger.log(`Fetching audit events: ${eventType || 'all'}`);
 
-    const limitValue = limit ? parseInt(limit.toString()) : 100;
+    try {
+      const limitValue = limit ? parseInt(limit.toString()) : 100;
 
-    if (eventType) {
-      const auditTrail = await this.kafkaConsumerService.getAuditTrailByEventType(
-        eventType,
-        limitValue,
-      );
+      if (eventType) {
+        const auditTrail = await this.kafkaConsumerService.getAuditTrailByEventType(
+          eventType,
+          limitValue,
+        );
+
+        return {
+          eventType,
+          events: auditTrail,
+          totalEvents: auditTrail.length,
+          limit: limitValue,
+        };
+      }
+
+      // Get recent events if no type specified
+      const auditTrail = await this.kafkaConsumerService.getRecentAuditEvents(limitValue);
 
       return {
-        eventType,
         events: auditTrail,
         totalEvents: auditTrail.length,
         limit: limitValue,
       };
+    } catch (error) {
+      this.logger.error(
+        `Failed to fetch audit events: ${eventType || 'all'}`,
+        error.stack,
+      );
+      throw error;
     }
-
-    // Get recent events if no type specified
-    const auditTrail = await this.kafkaConsumerService.getRecentAuditEvents(limitValue);
-
-    return {
-      events: auditTrail,
-      totalEvents: auditTrail.length,
-      limit: limitValue,
-    };
   }
 
   /**
@@ -81,14 +97,19 @@ export class AuditController {
   async getRecentAuditEvents(@Query('limit') limit?: number) {
     this.logger.log('Fetching recent audit events');
 
-    const limitValue = limit ? parseInt(limit.toString()) : 100;
-    const auditTrail = await this.kafkaConsumerService.getRecentAuditEvents(limitValue);
+    try {
+      const limitValue = limit ? parseInt(limit.toString()) : 100;
+      const auditTrail = await this.kafkaConsumerService.getRecentAuditEvents(limitValue);
 
-    return {
-      events: auditTrail,
-      totalEvents: auditTrail.length,
-      limit: limitValue,
-    };
+      return {
+        events: auditTrail,
+        totalEvents: auditTrail.length,
+        limit: limitValue,
+      };
+    } catch (error) {
+      this.logger.error('Failed to fetch recent audit events', error.stack);
+      throw error;
+    }
   }
 
   /**
