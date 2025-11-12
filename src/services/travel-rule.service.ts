@@ -1,6 +1,4 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Injectable, Logger, NotFoundException, Inject } from '@nestjs/common';
 import { v4 as uuidv4 } from 'uuid';
 import { Transaction, TransactionStatus } from '../entities/transaction.entity';
 import { TravelRuleData } from '../entities/travel-rule-data.entity';
@@ -13,18 +11,23 @@ import { RespondDto, ResponseStatus } from '../dto/respond.dto';
 import { IVMSData } from '../interfaces/ivms-101.interface';
 import { PolicyViolationException } from '../exceptions/policy-violation.exception';
 import { ValidationException } from '../exceptions/validation.exception';
+import {
+  ITransactionRepository,
+  ITravelRuleDataRepository,
+  IPolicyValidationRepository,
+} from '../interfaces/repositories.interface';
 
 @Injectable()
 export class TravelRuleService {
   private readonly logger = new Logger(TravelRuleService.name);
 
   constructor(
-    @InjectRepository(Transaction)
-    private readonly transactionRepository: Repository<Transaction>,
-    @InjectRepository(TravelRuleData)
-    private readonly travelRuleDataRepository: Repository<TravelRuleData>,
-    @InjectRepository(PolicyValidation)
-    private readonly policyValidationRepository: Repository<PolicyValidation>,
+    @Inject('ITransactionRepository')
+    private readonly transactionRepository: ITransactionRepository,
+    @Inject('ITravelRuleDataRepository')
+    private readonly travelRuleDataRepository: ITravelRuleDataRepository,
+    @Inject('IPolicyValidationRepository')
+    private readonly policyValidationRepository: IPolicyValidationRepository,
     private readonly encryptionService: EncryptionService,
     private readonly policyValidationService: PolicyValidationService,
     private readonly auditService: AuditService,
@@ -102,14 +105,13 @@ export class TravelRuleService {
     }
 
     // Create transaction record
-    const transaction = this.transactionRepository.create({
-      referenceId,
-      originatorVasp: initiateDto.originatorVasp,
-      beneficiaryVasp: initiateDto.beneficiaryVasp,
-      amount: initiateDto.transaction.amount,
-      currency: initiateDto.transaction.currency,
-      status: TransactionStatus.VALIDATED,
-    });
+    const transaction = new Transaction();
+    transaction.referenceId = referenceId;
+    transaction.originatorVasp = initiateDto.originatorVasp;
+    transaction.beneficiaryVasp = initiateDto.beneficiaryVasp;
+    transaction.amount = initiateDto.transaction.amount;
+    transaction.currency = initiateDto.transaction.currency;
+    transaction.status = TransactionStatus.VALIDATED;
 
     await this.transactionRepository.save(transaction);
     this.logger.debug(`Transaction created with ID: ${transaction.id}`);
@@ -156,31 +158,33 @@ export class TravelRuleService {
     }
 
     // Store encrypted data
-    const travelRuleData = this.travelRuleDataRepository.create({
-      transactionId: transaction.id,
-      encryptedIvmsData: encryptedData,
-      encryptionKeyId: keyId,
-      encryptionMetadata: metadata,
-    });
+    const travelRuleData = new TravelRuleData();
+    travelRuleData.transactionId = transaction.id;
+    travelRuleData.encryptedIvmsData = encryptedData;
+    travelRuleData.encryptionKeyId = keyId;
+    travelRuleData.encryptionMetadata = metadata;
 
     await this.travelRuleDataRepository.save(travelRuleData);
     this.logger.debug('Travel Rule data stored');
 
     // Store validation results
-    const validationEntities = validationResults.map((result) =>
-      this.policyValidationRepository.create({
-        transactionId: transaction.id,
-        validationType: result.validationType,
-        result: result.result,
-        reason: result.reason,
-        metadata: result.metadata,
-      }),
-    );
+    const validationEntities = validationResults.map((result) => {
+      const validation = new PolicyValidation();
+      validation.transactionId = transaction.id;
+      validation.validationType = result.validationType;
+      validation.result = result.result;
+      validation.reason = result.reason;
+      validation.metadata = result.metadata;
+      return validation;
+    });
 
-    await this.policyValidationRepository.save(validationEntities);
+    await this.policyValidationRepository.saveMany(validationEntities);
     this.logger.debug(`Stored ${validationEntities.length} validation results`);
 
     this.logger.log(`Travel Rule initiation completed. Reference ID: ${referenceId}`);
+
+    // Get warnings
+    const warnings = this.policyValidationService.getWarnings(validationResults);
 
     return {
       transactionReferenceId: referenceId,
@@ -205,10 +209,9 @@ export class TravelRuleService {
     );
 
     // Find transaction
-    const transaction = await this.transactionRepository.findOne({
-      where: { referenceId: respondDto.transactionReferenceId },
-      relations: ['travelRuleData', 'policyValidations'],
-    });
+    const transaction = await this.transactionRepository.findByReferenceId(
+      respondDto.transactionReferenceId,
+    );
 
     if (!transaction) {
       // Audit: Error occurred
@@ -325,16 +328,15 @@ export class TravelRuleService {
     await this.transactionRepository.save(transaction);
 
     // Store response data
-    const responseTravelRuleData = this.travelRuleDataRepository.create({
-      transactionId: transaction.id,
-      encryptedIvmsData: respondDto.encryptedData,
-      encryptionKeyId: 'response-key',
-      encryptionMetadata: JSON.stringify({
-        responseStatus: respondDto.responseStatus,
-        reason: respondDto.reason,
-        respondingVasp: respondDto.respondingVasp,
-        timestamp: new Date().toISOString(),
-      }),
+    const responseTravelRuleData = new TravelRuleData();
+    responseTravelRuleData.transactionId = transaction.id;
+    responseTravelRuleData.encryptedIvmsData = respondDto.encryptedData;
+    responseTravelRuleData.encryptionKeyId = 'response-key';
+    responseTravelRuleData.encryptionMetadata = JSON.stringify({
+      responseStatus: respondDto.responseStatus,
+      reason: respondDto.reason,
+      respondingVasp: respondDto.respondingVasp,
+      timestamp: new Date().toISOString(),
     });
 
     await this.travelRuleDataRepository.save(responseTravelRuleData);
@@ -356,10 +358,7 @@ export class TravelRuleService {
   async getTransaction(referenceId: string) {
     this.logger.debug(`Fetching transaction: ${referenceId}`);
 
-    const transaction = await this.transactionRepository.findOne({
-      where: { referenceId },
-      relations: ['travelRuleData', 'policyValidations'],
-    });
+    const transaction = await this.transactionRepository.findByReferenceId(referenceId);
 
     if (!transaction) {
       throw new NotFoundException(`Transaction with reference ID ${referenceId} not found`);

@@ -1,9 +1,10 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Inject } from '@nestjs/common';
 import { IVMSData } from '../interfaces/ivms-101.interface';
 import {
   ValidationType,
   ValidationResult,
 } from '../entities/policy-validation.entity';
+import { IPolicyProvider } from '../interfaces/policy-provider.interface';
 
 export interface ValidationResultDetail {
   validationType: ValidationType;
@@ -16,12 +17,9 @@ export interface ValidationResultDetail {
 export class PolicyValidationService {
   private readonly logger = new Logger(PolicyValidationService.name);
 
-  // Sanctions list (simplified mock)
-  private readonly sanctionedCountries = ['KP', 'IR', 'SY', 'CU'];
-
-  // Amount thresholds
-  private readonly HIGH_RISK_AMOUNT = 10000; // USD equivalent
-  private readonly REPORTING_THRESHOLD = 1000; // USD equivalent
+  constructor(@Inject('IPolicyProvider') private readonly policyProvider: IPolicyProvider) {
+    this.logger.log('PolicyValidationService initialized with policy provider');
+  }
 
   /**
    * Validates IVMS-101 data against all policy rules
@@ -34,8 +32,8 @@ export class PolicyValidationService {
     const results: ValidationResultDetail[] = [];
 
     // Run all validations
-    results.push(this.validateAmountLimits(ivmsData));
-    results.push(...this.validateCountryRestrictions(ivmsData));
+    results.push(await this.validateAmountLimits(ivmsData));
+    results.push(...(await this.validateCountryRestrictions(ivmsData)));
     results.push(this.validateDataCompleteness(ivmsData));
 
     const failedCount = results.filter((r) => r.result === ValidationResult.FAILED).length;
@@ -51,7 +49,7 @@ export class PolicyValidationService {
   /**
    * Validates transaction amount against limits
    */
-  private validateAmountLimits(ivmsData: IVMSData): ValidationResultDetail {
+  private async validateAmountLimits(ivmsData: IVMSData): Promise<ValidationResultDetail> {
     const { transaction } = ivmsData;
     const amount = transaction.amount;
 
@@ -64,27 +62,30 @@ export class PolicyValidationService {
       };
     }
 
-    if (amount >= this.HIGH_RISK_AMOUNT) {
+    const highRiskThreshold = await this.policyProvider.getHighRiskThreshold();
+    const reportingThreshold = await this.policyProvider.getReportingThreshold();
+
+    if (amount >= highRiskThreshold) {
       return {
         validationType: ValidationType.AMOUNT_LIMIT,
         result: ValidationResult.WARNING,
-        reason: `High-risk transaction: amount exceeds ${this.HIGH_RISK_AMOUNT} ${transaction.currency}`,
+        reason: `High-risk transaction: amount exceeds ${highRiskThreshold} ${transaction.currency}`,
         metadata: {
           amount,
-          threshold: this.HIGH_RISK_AMOUNT,
+          threshold: highRiskThreshold,
           requiresEnhancedDueDiligence: true,
         },
       };
     }
 
-    if (amount >= this.REPORTING_THRESHOLD) {
+    if (amount >= reportingThreshold) {
       return {
         validationType: ValidationType.AMOUNT_LIMIT,
         result: ValidationResult.WARNING,
-        reason: `Transaction exceeds reporting threshold of ${this.REPORTING_THRESHOLD} ${transaction.currency}`,
+        reason: `Transaction exceeds reporting threshold of ${reportingThreshold} ${transaction.currency}`,
         metadata: {
           amount,
-          threshold: this.REPORTING_THRESHOLD,
+          threshold: reportingThreshold,
           requiresReporting: true,
         },
       };
@@ -101,12 +102,12 @@ export class PolicyValidationService {
   /**
    * Validates countries against sanctions lists
    */
-  private validateCountryRestrictions(ivmsData: IVMSData): ValidationResultDetail[] {
+  private async validateCountryRestrictions(ivmsData: IVMSData): Promise<ValidationResultDetail[]> {
     const results: ValidationResultDetail[] = [];
     const { originator, beneficiary } = ivmsData;
 
     // Check originator country
-    if (this.sanctionedCountries.includes(originator.country)) {
+    if (await this.policyProvider.isCountrySanctioned(originator.country)) {
       results.push({
         validationType: ValidationType.COUNTRY_RESTRICTION,
         result: ValidationResult.FAILED,
@@ -119,7 +120,7 @@ export class PolicyValidationService {
     }
 
     // Check beneficiary country
-    if (this.sanctionedCountries.includes(beneficiary.country)) {
+    if (await this.policyProvider.isCountrySanctioned(beneficiary.country)) {
       results.push({
         validationType: ValidationType.COUNTRY_RESTRICTION,
         result: ValidationResult.FAILED,
@@ -134,7 +135,7 @@ export class PolicyValidationService {
     // Check originator address country
     if (
       originator.address.country &&
-      this.sanctionedCountries.includes(originator.address.country)
+      (await this.policyProvider.isCountrySanctioned(originator.address.country))
     ) {
       results.push({
         validationType: ValidationType.SANCTIONS_CHECK,
@@ -150,7 +151,7 @@ export class PolicyValidationService {
     // Check beneficiary address country
     if (
       beneficiary.address.country &&
-      this.sanctionedCountries.includes(beneficiary.address.country)
+      (await this.policyProvider.isCountrySanctioned(beneficiary.address.country))
     ) {
       results.push({
         validationType: ValidationType.SANCTIONS_CHECK,

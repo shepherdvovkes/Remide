@@ -1,24 +1,16 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Inject } from '@nestjs/common';
 import * as CryptoJS from 'crypto-js';
 import { v4 as uuidv4 } from 'uuid';
 import { EncryptionException } from '../exceptions/encryption.exception';
+import { IEncryptionConfig } from '../config/encryption.config';
 
 @Injectable()
 export class EncryptionService {
   private readonly logger = new Logger(EncryptionService.name);
-  private readonly encryptionKey: string;
-  private readonly iv: string;
 
-  constructor() {
-    this.encryptionKey = process.env.ENCRYPTION_KEY;
-    this.iv = process.env.ENCRYPTION_IV;
-
-    if (!this.encryptionKey || this.encryptionKey.length !== 32) {
-      throw new Error('ENCRYPTION_KEY must be 32 characters long');
-    }
-    if (!this.iv || this.iv.length !== 16) {
-      throw new Error('ENCRYPTION_IV must be 16 characters long');
-    }
+  constructor(@Inject('IEncryptionConfig') private readonly config: IEncryptionConfig) {
+    // Configuration validation is done in the config class
+    this.logger.log('EncryptionService initialized with injected configuration');
   }
 
   /**
@@ -34,8 +26,8 @@ export class EncryptionService {
       const keyId = uuidv4();
 
       // Convert key and IV to WordArray
-      const key = CryptoJS.enc.Utf8.parse(this.encryptionKey);
-      const ivWordArray = CryptoJS.enc.Utf8.parse(this.iv);
+      const key = CryptoJS.enc.Utf8.parse(this.config.getKey());
+      const ivWordArray = CryptoJS.enc.Utf8.parse(this.config.getIV());
 
       // Encrypt using AES-256-CBC
       const encrypted = CryptoJS.AES.encrypt(jsonString, key, {
@@ -75,8 +67,8 @@ export class EncryptionService {
       this.logger.debug('Starting decryption process');
 
       // Convert key and IV to WordArray
-      const key = CryptoJS.enc.Utf8.parse(this.encryptionKey);
-      const ivWordArray = CryptoJS.enc.Utf8.parse(this.iv);
+      const key = CryptoJS.enc.Utf8.parse(this.config.getKey());
+      const ivWordArray = CryptoJS.enc.Utf8.parse(this.config.getIV());
 
       // Decrypt
       const decrypted = CryptoJS.AES.decrypt(encryptedData, key, {
