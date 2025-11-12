@@ -441,12 +441,12 @@ graph LR
     subgraph "Encryption Process"
         INPUT[Plain IVMS Data] --> STRINGIFY[JSON.stringify]
         STRINGIFY --> GENERATE_ID[Generate UUID Key ID]
-        GENERATE_ID --> KEY[Load Encryption Key<br/>32 bytes]
-        KEY --> IV[Load IV<br/>16 bytes]
+        GENERATE_ID --> KEY[Load Encryption Key - 32 bytes]
+        KEY --> IV[Load IV - 16 bytes]
         IV --> AES[AES-256-CBC Encrypt]
         AES --> BASE64[Base64 Encode]
-        BASE64 --> METADATA[Create Metadata<br/>{algorithm, keyId, timestamp}]
-        METADATA --> OUTPUT[Return<br/>{encryptedData, keyId, metadata}]
+        BASE64 --> METADATA[Create Metadata]
+        METADATA --> OUTPUT[Return Result]
     end
 
     subgraph "Decryption Process"
@@ -477,9 +477,9 @@ stateDiagram-v2
     
     validated --> responded: Receive Response
     
-    responded --> completed: Response: ACCEPTED
-    responded --> rejected: Response: REJECTED
-    responded --> pending_validation: Response: PENDING
+    responded --> completed: Response ACCEPTED
+    responded --> rejected: Response REJECTED
+    responded --> pending_validation: Response PENDING
     
     validated --> failed: System Error
     responded --> failed: System Error
