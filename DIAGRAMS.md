@@ -42,11 +42,11 @@ graph TB
     CONTROLLER -->|Handle Errors| FILTER
     FILTER -->|Log Errors| LOGGER
 
-    style CLIENT fill:#e1f5ff
-    style CONTROLLER fill:#fff4e1
-    style SERVICE fill:#e8f5e9
-    style DB fill:#f3e5f5
-    style LOGGER fill:#fce4ec
+    style CLIENT fill:#e1f5ff,color:#000
+    style CONTROLLER fill:#fff4e1,color:#000
+    style SERVICE fill:#e8f5e9,color:#000
+    style DB fill:#f3e5f5,color:#000
+    style LOGGER fill:#fce4ec,color:#000
 ```
 
 ## 2. Структура Модулей и Зависимостей
@@ -91,13 +91,13 @@ graph LR
     ORM -.-> ENTITY2
     ORM -.-> ENTITY3
 
-    style APP fill:#ff6b6b
-    style CONFIG fill:#4ecdc4
-    style ORM fill:#45b7d1
-    style CONTROLLER fill:#96ceb4
-    style SERVICE fill:#ffeaa7
-    style ENCRYPT fill:#dfe6e9
-    style POLICY fill:#fdcb6e
+    style APP fill:#ff6b6b,color:#000
+    style CONFIG fill:#4ecdc4,color:#000
+    style ORM fill:#45b7d1,color:#000
+    style CONTROLLER fill:#96ceb4,color:#000
+    style SERVICE fill:#ffeaa7,color:#000
+    style ENCRYPT fill:#dfe6e9,color:#000
+    style POLICY fill:#fdcb6e,color:#000
 ```
 
 ## 3. Поток Данных: Инициация Транзакции (Initiate)
@@ -373,11 +373,11 @@ graph TB
     
     SUCCESS --> CLIENT_SUCCESS[Success Response to Client]
 
-    style ERROR_CHECK fill:#fff4e1
-    style FILTER fill:#ffe0e0
-    style LOG fill:#e1f5ff
-    style CLIENT_ERROR fill:#ffcccc
-    style CLIENT_SUCCESS fill:#ccffcc
+    style ERROR_CHECK fill:#fff4e1,color:#000
+    style FILTER fill:#ffe0e0,color:#000
+    style LOG fill:#e1f5ff,color:#000
+    style CLIENT_ERROR fill:#ffcccc,color:#000
+    style CLIENT_SUCCESS fill:#ccffcc,color:#000
 ```
 
 ## 9. Policy Validation Logic
@@ -421,17 +421,17 @@ graph TB
     CHECK_FAIL -->|Yes| REJECT[Throw PolicyViolationException]
     CHECK_FAIL -->|No| ACCEPT[Return Results with Warnings]
     
-    style AMOUNT_FAIL fill:#ffcccc
-    style COUNTRY_FAIL fill:#ffcccc
-    style COMPLETE_FAIL fill:#ffcccc
-    style AMOUNT_WARN_HIGH fill:#fff4cc
-    style AMOUNT_WARN_REP fill:#fff4cc
-    style COMPLETE_WARN fill:#fff4cc
-    style AMOUNT_PASS fill:#ccffcc
-    style COUNTRY_PASS fill:#ccffcc
-    style COMPLETE_PASS fill:#ccffcc
-    style REJECT fill:#ff6b6b
-    style ACCEPT fill:#51cf66
+    style AMOUNT_FAIL fill:#ffcccc,color:#000
+    style COUNTRY_FAIL fill:#ffcccc,color:#000
+    style COMPLETE_FAIL fill:#ffcccc,color:#000
+    style AMOUNT_WARN_HIGH fill:#fff4cc,color:#000
+    style AMOUNT_WARN_REP fill:#fff4cc,color:#000
+    style COMPLETE_WARN fill:#fff4cc,color:#000
+    style AMOUNT_PASS fill:#ccffcc,color:#000
+    style COUNTRY_PASS fill:#ccffcc,color:#000
+    style COMPLETE_PASS fill:#ccffcc,color:#000
+    style REJECT fill:#ff6b6b,color:#000
+    style ACCEPT fill:#51cf66,color:#000
 ```
 
 ## 10. Encryption Process Flow
@@ -459,10 +459,10 @@ graph LR
         PARSE --> RETURN[Return Plain Data]
     end
 
-    style AES fill:#4ecdc4
-    style DECRYPT fill:#ff6b6b
-    style OUTPUT fill:#51cf66
-    style RETURN fill:#51cf66
+    style AES fill:#4ecdc4,color:#000
+    style DECRYPT fill:#ff6b6b,color:#000
+    style OUTPUT fill:#51cf66,color:#000
+    style RETURN fill:#51cf66,color:#000
 ```
 
 ## 11. Transaction Status State Machine
@@ -552,10 +552,10 @@ graph TB
     
     TEST --> E2E[travel-rule.e2e-spec.ts]
 
-    style ROOT fill:#e1f5ff
-    style SRC fill:#fff4e1
-    style SERVICES fill:#e8f5e9
-    style ENTITIES fill:#f3e5f5
+    style ROOT fill:#e1f5ff,color:#000
+    style SRC fill:#fff4e1,color:#000
+    style SERVICES fill:#e8f5e9,color:#000
+    style ENTITIES fill:#f3e5f5,color:#000
 ```
 
 ---
